@@ -57,8 +57,8 @@ _KEYFRAME_LONG_SIDE = 512  # Gemini 입력 이미지 긴 변 픽셀 (비용/속�
 
 # P5 의료 면책 (절대 원칙)
 _DISCLAIMER = (
-    "For informational purposes only. Not medical advice. "
-    "If you have pain or injury, consult a qualified professional."
+    "본 분석은 정보 제공 목적이며 의학적 조언이 아닙니다. "
+    "통증이나 부상이 있는 경우 자격을 갖춘 전문가와 상담하세요."
 )
 
 
@@ -154,7 +154,7 @@ Your job is INTERPRETATION ONLY (no measuring):
 5. reasoning: 2-4 sentences in Korean summarizing the form honestly,
    acknowledging what the camera_angle could and could not assess.
 
-Respond in English for all text fields. Output JSON ONLY matching the schema.
+Respond in Korean for all natural-language text fields (reasoning and rationale). Keep issue as a snake_case identifier. Output JSON ONLY matching the schema.
 """
 
 

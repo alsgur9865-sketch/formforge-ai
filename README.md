@@ -93,10 +93,28 @@ Cloud Run deployment assets and configuration are documented in `deploy/`.
 
 ## Validation and limitations
 
-- The repository includes tests for debate, mediator, pose extraction, Firestore integration and feedback behavior.
-- External model calls and cloud resources require valid credentials and may incur usage costs.
-- AI-generated form analysis can be incomplete or incorrect; camera angle and video quality constrain what can be inferred.
-- The service is informational only and is not medical advice.
+The repository separates deterministic unit tests from credentialed integration checks.
+
+Run the same offline-safe checks used by GitHub Actions:
+
+```bash
+python -m pytest -q \
+  tests/test_feedback_loop.py \
+  tests/test_pose_extractor.py \
+  tests/test_mediator.py
+```
+
+These tests do not call Gemini, Phoenix or Firestore. The CI workflow runs this deterministic subset on pushes and pull requests.
+
+The following acceptance scripts are **not** part of the credential-free CI job:
+
+- `tests/test_debate.py` and `tests/test_orchestrator.py` call Gemini and Phoenix; they require valid credentials and can incur model usage costs.
+- `tests/test_firestore.py` writes test records to Firestore and requires a configured Google Cloud project and credentials. Do not point it at production data.
+- The `--e2e` path in `tests/test_feedback_loop.py` also requires Firestore and an existing debate record.
+
+CI does not prove that Google Cloud credentials, Cloud Run, uploads or third-party services are currently available. External model calls and cloud resources require valid credentials and may incur usage costs.
+
+AI-generated form analysis can be incomplete or incorrect; camera angle and video quality constrain what can be inferred. The service is informational only and is not medical advice.
 
 ## What this project demonstrates
 
