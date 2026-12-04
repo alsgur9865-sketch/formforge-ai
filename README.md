@@ -1,91 +1,107 @@
 # FormForge AI
 
-> **Adversarial Multi-Agent Workout Form Coach with Self-Improving Critique Loop**
+> 영상 기반 운동 자세 분석과 상반된 관점의 AI 코치 토론을 결합한 멀티 에이전트 프로토타입.
 
-Built with **Google Cloud Agent Builder** (via [Google ADK](https://google.github.io/adk-docs/) + Cloud Run), powered by **Gemini** (2.5 Pro / 2.5 Flash / 3.5 Flash), integrating the **Arize Phoenix MCP** partner server.
+- **Live demo:** https://formforge-app-988838927510.us-central1.run.app
+- **Demo video:** https://www.youtube.com/watch?v=qO3w-3PMY-A
+- **Hackathon:** Google Cloud Rapid Agent Hackathon — Arize Track
 
-- 🎥 **Demo Video**: https://www.youtube.com/watch?v=qO3w-3PMY-A
-- 🌐 **Live URL**: https://formforge-app-988838927510.us-central1.run.app
-- 🏆 **Hackathon**: [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.com) — **Arize Track**
+## Overview
 
----
+FormForge AI는 운동 영상을 입력받아 자세 데이터를 추출하고, 서로 다른 관점을 가진 두 AI 코치가 분석 결과를 토론한 뒤 중재 에이전트가 실행 가능한 피드백으로 정리하는 서비스입니다.
 
-## Hackathon Compliance — Google Cloud Rapid Agent Hackathon
+- **Encourager:** 동기 부여와 긍정적인 코칭 관점
+- **Scrutinizer:** 위험 신호와 개선이 필요한 동작을 엄격하게 검토
+- **Mediator:** 두 코치의 의견과 사용자 경험 수준·부상 이력을 고려해 권고와 우선순위별 행동 항목을 구성
 
-- **Agent Builder**: Built with **Google ADK** (the official open-source Agent Development Kit of Google Cloud Agent Builder), deployed on **Cloud Run** (an Agent Builder-supported runtime).
-- **Powered by Gemini**: `gemini-2.5-pro` (multimodal video — Encourager / Scrutinizer / Mediator / PoseExtractor Stage 2), `gemini-2.5-flash` (auxiliary), `gemini-3.5-flash` (LLM-as-a-Judge).
-- **Partner MCP**: **Arize Phoenix MCP** — custom `mcp/phoenix_mcp_server.py` (FastMCP) wrapping Phoenix REST API + Firestore + Vector Search; the Mediator agent calls `query_past_debates` and `query_similar_safety_flags` for self-introspection.
-- **Track**: Arize.
+본 프로젝트는 운동 자세에 관한 참고용 정보를 제공하는 프로토타입이며, 의료 진단이나 전문적인 치료·운동 처방을 대체하지 않습니다.
 
----
+## End-to-end workflow
 
-## What It Does
+1. **Video input** — 운동 영상, 운동 종류, 경험 수준, 부상 이력을 입력합니다.
+2. **Pose extraction** — MediaPipe와 OpenCV로 반복 동작의 주요 프레임과 정량 지표를 추출합니다.
+3. **Multimodal interpretation** — Gemini가 샘플링된 프레임을 해석하고 촬영 각도에 따라 관찰 가능한 안전 신호를 구조화합니다.
+4. **Parallel coaching** — Google ADK 에이전트 두 개가 같은 데이터를 독립적으로 검토합니다.
+5. **Adversarial debate** — 후속 라운드에서 각 에이전트가 상대의 직전 주장을 참고해 논점을 좁히고, 별도 judge가 합의 여부를 평가합니다.
+6. **Mediation** — Mediator가 토론 결과와 사용자 맥락을 통합해 핵심 권고와 우선순위별 행동 항목을 생성합니다.
+7. **Feedback loop** — 사용자 피드백을 저장하고 토론 품질을 평가합니다. warmth/harshness의 선택형 피드백은 결정론적 변화량으로 반영하고, 상세도(detail)는 LLM judge의 제안을 반영합니다.
 
-Two AI coaches with opposing personalities — **The Encourager** (warm certified PT, 10 years) and **The Scrutinizer** (rigorous exercise physiologist, PhD) — analyze your workout video and **debate in real time** about your form. **The Mediator** synthesizes their arguments with your past training context (retrieved via Phoenix MCP) into a balanced verdict with action items.
+## Architecture highlights
 
-Every user reaction (`too_harsh` / `too_soft` / `perfect` / etc.) is evaluated by an LLM-as-a-Judge that adjusts the personas bidirectionally. Over time, the two coaches **evolve into your personal critic pair**.
+### Multi-agent orchestration
 
----
+Google ADK 기반으로 Encourager와 Scrutinizer를 병렬 실행하고 여러 라운드의 교차 검토를 수행합니다. 합의 판정은 별도 judge 호출로 분리해 토론 결과와 판정 결과를 추적할 수 있도록 구성했습니다.
 
-## Tech Stack
+### Two-stage pose pipeline
 
-| Layer | Tech |
+- **Stage 1:** MediaPipe Pose와 수치 처리 로직으로 관절 위치·각도·반복 동작 관련 지표를 계산합니다.
+- **Stage 2:** Gemini가 제한된 수의 키프레임을 보고 카메라 각도와 관찰 가능한 안전 플래그를 해석합니다.
+
+촬영 각도상 확인할 수 없는 위험을 추측하지 않도록 프롬프트와 출력 스키마에 제약을 두었습니다.
+
+### MCP and observability
+
+커스텀 FastMCP 서버는 과거 토론 및 유사 안전 플래그 조회 도구를 제공합니다. Phoenix trace 조회가 불가능하면 과거 토론은 Firestore로 대체합니다. **현재 유사 안전 플래그 검색은 Vertex AI Vector Search가 운영 경로에 배포된 상태가 아니며 Firestore 스캔 fallback을 사용합니다.**
+
+Arize Phoenix와 OpenTelemetry 계측을 통해 에이전트 및 평가 호출의 추적 정보를 수집하도록 구성했습니다.
+
+## Tech stack
+
+| Layer | Technology |
 |---|---|
-| Agent Runtime | Google ADK (Python) |
-| Models | Gemini 2.5 Pro, 2.5 Flash, 3.5 Flash |
-| Pose Extraction | MediaPipe Pose + Gemini Vision (2-stage) |
-| Observability | Arize Phoenix Cloud (auto-instrumentation) |
-| MCP | Custom FastMCP server (Python) |
-| DB | Firestore |
-| Vector Search | Vertex AI Vector Search |
-| Embeddings | `multimodalembedding-001` |
-| UI | Streamlit (polling-based, 1s refresh) |
-| Deploy | Cloud Run (single container: app + in-process MCP stdio subprocess) |
-| Storage | Cloud Storage |
+| Agent orchestration | Python, Google ADK |
+| Generative AI | Gemini 2.5 Pro / Flash, Gemini 3.5 Flash judge |
+| Pose / video | MediaPipe Pose, OpenCV, NumPy |
+| MCP | FastMCP, MCP |
+| Observability | Arize Phoenix, OpenTelemetry |
+| Persistence | Google Cloud Firestore, Cloud Storage |
+| Similar-flag lookup | Current Firestore scan fallback; Vertex AI Vector Search setup exists but is not the active lookup path |
+| UI | Streamlit |
+| Deployment | Google Cloud Run |
 
----
+## Repository structure
 
-## Architecture
+- `agents/` — pose extraction, coach agents, debate orchestration, mediator, pipeline runner
+- `evals/` — convergence judge, LLM judge, feedback and persona adjustment
+- `mcp/` — Phoenix introspection MCP server
+- `storage/` — Firestore, Cloud Storage and vector-search setup
+- `ui/` — Streamlit application and result components
+- `tests/` — sample pose data and component-level tests
+- `ARCHITECTURE.md` — system design and component responsibilities
 
-See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the full system design including the 4-agent orchestration, the 2-stage pose pipeline (MediaPipe + Gemini), the Phoenix MCP custom wrapper, and the self-improvement loop.
+## Local development
 
----
-
-## Setup
+Python 3.11+ is recommended.
 
 ```bash
-# 1. Clone
 git clone https://github.com/alsgur9865-sketch/formforge-ai
 cd formforge-ai
-
-# 2. Install (Python 3.11+)
-python -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 
-# 3. Download MediaPipe pose model (~9.4MB, git-ignored)
 mkdir -p data/models
 curl -L -o data/models/pose_landmarker_full.task \
   https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task
 
-# 4. Configure
 cp .env.example .env
-# Edit .env: fill GOOGLE_CLOUD_PROJECT, GEMINI_API_KEY, PHOENIX_API_KEY, etc.
-
-# 5. Run locally
+# Configure Google Cloud, Gemini, Firestore/Storage and optional Phoenix credentials.
 streamlit run ui/streamlit_app.py
 ```
 
-For Cloud Run deployment see [`deploy/`](./deploy/).
+Cloud Run deployment assets and configuration are documented in `deploy/`.
 
----
+## Validation and limitations
 
-## Medical Disclaimer
+- The repository includes tests for debate, mediator, pose extraction, Firestore integration and feedback behavior.
+- External model calls and cloud resources require valid credentials and may incur usage costs.
+- AI-generated form analysis can be incomplete or incorrect; camera angle and video quality constrain what can be inferred.
+- The service is informational only and is not medical advice.
 
-⚠️ This tool provides **informational analysis only**. It is **not medical advice**. If you experience pain, injury, or persistent discomfort during exercise, consult a qualified healthcare or fitness professional before continuing.
+## What this project demonstrates
 
----
-
-## License
-
-MIT — see [`LICENSE`](./LICENSE).
+- Multimodal AI workflow combining video frames and numerical pose measurements
+- Multi-agent orchestration, adversarial debate and judge-based convergence
+- MCP tool integration and trace-based observability
+- Persistent user context and feedback-driven persona adjustment
+- Cloud deployment of an AI application with asynchronous job execution
